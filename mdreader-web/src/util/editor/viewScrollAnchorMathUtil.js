@@ -141,12 +141,18 @@ export function capturePreviewLineAnchor({ container, element, scrollTop }) {
   }
 
   const elementOffsetRatio = clampRatio(elementHeight > 0 ? (scrollTop - elementTop) / elementHeight : 0)
+  // 视口顶部还停在元素上方时（典型场景：容器滚到最顶端，元素上方还有留白/大标题外边距），
+  // 上面的 clampRatio 会把负偏移压成 0；恢复时按「比例 0 = 元素顶部贴视口顶部」反算，
+  // 就会把这段留白吃掉，表现成「一拖窗口，正文整体往上跳一段并停住」。
+  // 这里单独记下元素顶部高出视口多少像素，恢复时扣回去，顶部状态才能原样还到 0。
+  const elementOvershoot = Math.max(0, elementTop - scrollTop)
 
   return {
     type: 'preview-line',
     lineStart: lineRange.lineStart,
     lineEnd: lineRange.lineEnd,
     elementOffsetRatio,
+    elementOvershoot,
   }
 }
 
@@ -174,7 +180,13 @@ export function resolvePreviewLineAnchorScrollTop({ container, element, anchor, 
     return safeFallbackScrollTop
   }
 
-  return elementTop + (elementHeight * clampRatio(anchor.elementOffsetRatio))
+  // 采集时元素顶部高出视口的那段（见 capturePreviewLineAnchor 的说明），这里扣掉，
+  // 否则「滚动条在最顶端」会被反算成「元素顶部贴住视口顶部」，把上方留白吃掉。
+  const elementOvershoot = Number.isFinite(anchor?.elementOvershoot)
+    ? Math.max(0, anchor.elementOvershoot)
+    : 0
+
+  return Math.max(0, elementTop + (elementHeight * clampRatio(anchor.elementOffsetRatio)) - elementOvershoot)
 }
 
 /**

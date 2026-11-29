@@ -817,7 +817,7 @@ function onMenuClick({ key }, tab) {
               type="button"
               :aria-label="t('documentTab.close')"
               data-testid="document-tab-close"
-              class="document-tab__close size-3.5 flex shrink-0 cursor-pointer items-center justify-center border-0 rounded bg-transparent p-0 color-text-secondary opacity-0 transition-opacity hover:bg-bg-primary hover:color-text-primary group-hover:opacity-100"
+              class="document-tab__close size-6 flex shrink-0 cursor-pointer items-center justify-center border-0 rounded bg-transparent p-0 color-text-secondary opacity-0 transition-opacity hover:bg-bg-primary hover:color-text-primary group-hover:opacity-100"
               @click.stop="closeTab(tab)"
             >
               <span class="i-tabler:x text-xs" />

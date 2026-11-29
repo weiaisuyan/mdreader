@@ -32,6 +32,8 @@ const {
   resetWindowContext,
   runtimeExecuteSyncQuery,
   runtimeExecuteUiCommand,
+  screenGetCursorScreenPoint,
+  screenGetDisplayNearestPoint,
   setDocumentContext,
   send,
   showItemInFolder,
@@ -121,6 +123,9 @@ const {
     }),
     runtimeExecuteSyncQuery: vi.fn(),
     runtimeExecuteUiCommand: vi.fn(),
+    // 窗口拖动：主进程自己读鼠标位置，测试里按用例改返回值
+    screenGetCursorScreenPoint: vi.fn(() => ({ x: 800, y: 600 })),
+    screenGetDisplayNearestPoint: vi.fn(() => ({ bounds: { x: 0, y: 0, width: 2133, height: 1333 } })),
     setDocumentContext: vi.fn((windowId, documentContext) => {
       const normalizedWindowId = normalizeWindowId(windowId)
       if (!normalizedWindowId) {
@@ -154,6 +159,10 @@ vi.mock('electron', () => {
     },
     shell: {
       showItemInFolder,
+    },
+    screen: {
+      getCursorScreenPoint: screenGetCursorScreenPoint,
+      getDisplayNearestPoint: screenGetDisplayNearestPoint,
     },
   }
 })
@@ -1286,6 +1295,8 @@ describe('ipcMainUtil command mapping', () => {
       executeSyncQuery: runtimeExecuteSyncQuery,
       executeUiCommand: runtimeExecuteUiCommand,
     })
+    screenGetCursorScreenPoint.mockReturnValue({ x: 800, y: 600 })
+    screenGetDisplayNearestPoint.mockReturnValue({ bounds: { x: 0, y: 0, width: 2133, height: 1333 } })
   })
 
   async function setupCommandHandler() {
@@ -1305,7 +1316,12 @@ describe('ipcMainUtil command mapping', () => {
       isMaximized: vi.fn(() => false),
       isMinimized: vi.fn(() => false),
       isFullScreen: vi.fn(() => false),
+      isDestroyed: vi.fn(() => false),
       setFullScreen: vi.fn(),
+      // 窗口拖动路径要用的三个方法（move-window / start 里读矩形、move 里落位）
+      getBounds: vi.fn(() => ({ x: 500, y: 300, width: 1200, height: 800 })),
+      setBounds: vi.fn(),
+      setPosition: vi.fn(),
     }
     browserWindowFromWebContents.mockReturnValue(win)
     registerWindowContext({
@@ -1346,6 +1362,63 @@ describe('ipcMainUtil command mapping', () => {
     expect(winInfoUtil.executeResourceCommand).not.toHaveBeenCalled()
     return commandResult
   }
+
+  it('move-window 拖动中用 setBounds 落位，尺寸固定为按下时的快照', async () => {
+    const { sender, sendToMainHandler, win } = await setupCommandHandler()
+
+    // 按下点距窗口顶边 36px（窗口 y=300、鼠标 y=336），随后鼠标一路拖到屏幕最顶 y=0。
+    // Windows 原生语义：拖动中窗口严格跟手，顶边落到 0 - 36 = -36，允许越出屏幕。
+    screenGetCursorScreenPoint.mockReturnValue({ x: 900, y: 336 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'start' } })
+
+    screenGetCursorScreenPoint.mockReturnValue({ x: 900, y: 0 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'move' } })
+
+    // 必须走 setBounds：setPosition 实测每调一次窗口高度就 +1 DIP（单向累积），
+    // 边拖边变高会让内容重排、右下边框持续外扩。
+    // 尺寸必须用 start 时那份快照（1200x800），不能每帧读实时值 —— 读回值与写入值
+    // 在 150% DPI 下差 1，会形成「纠正→取整→再纠正」的每帧循环。
+    expect(win.setBounds).toHaveBeenLastCalledWith(
+      { x: 500, y: -36, width: 1200, height: 800 },
+      false,
+    )
+    expect(win.setPosition).not.toHaveBeenCalled()
+  })
+
+  it('move-window 松手时把越界的顶边弹回显示器上边界', async () => {
+    const { sender, sendToMainHandler, win } = await setupCommandHandler()
+
+    screenGetCursorScreenPoint.mockReturnValue({ x: 900, y: 336 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'start' } })
+    screenGetCursorScreenPoint.mockReturnValue({ x: 900, y: 0 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'move' } })
+
+    // 松手瞬间窗口实际停在 y=-36（越界 36px），回弹到当前显示器 bounds.y = 0
+    win.getBounds.mockReturnValue({ x: 500, y: -36, width: 1200, height: 800 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'end' } })
+
+    expect(win.setBounds).toHaveBeenLastCalledWith(
+      { x: 500, y: 0, width: 1200, height: 800 },
+      false,
+    )
+  })
+
+  it('move-window 松手时没越界就不动，负坐标副屏也不误弹', async () => {
+    const { sender, sendToMainHandler, win } = await setupCommandHandler()
+
+    screenGetCursorScreenPoint.mockReturnValue({ x: 900, y: 336 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'start' } })
+    screenGetCursorScreenPoint.mockReturnValue({ x: 900, y: 500 })
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'move' } })
+
+    // 上屏在负坐标（双屏上下排列）：窗口停在 -1036，而上屏顶边是 -1333，属于合法位置
+    screenGetDisplayNearestPoint.mockReturnValue({ bounds: { x: 0, y: -1333, width: 2133, height: 1333 } })
+    win.getBounds.mockReturnValue({ x: 500, y: -1036, width: 1200, height: 800 })
+    win.setBounds.mockClear()
+    await sendToMainHandler({ sender }, { event: 'move-window', data: { phase: 'end' } })
+
+    expect(win.setBounds).not.toHaveBeenCalled()
+  })
 
   it('document.request-open-dialog 直连入口必须直接走统一命令流', async () => {
     const { sender, sendToMainHandler, winInfoUtil } = await setupCommandHandler()

@@ -93,6 +93,8 @@ export function installWindowDragHandler(options = {}) {
     window.removeEventListener('pointerup', cleanupDrag)
     window.removeEventListener('pointercancel', cleanupDrag)
     window.removeEventListener('blur', cleanupDrag)
+    // 恢复文本选择与滚动锚定（见 handlePointerDown 里的说明）
+    delete document.documentElement.dataset.windowDragging
     // 通知主进程「拖动结束」，清掉尺寸快照
     if (dragPointerId !== null) {
       channelUtil.send({ event: 'move-window', data: { phase: 'end' } }).catch(() => {})
@@ -126,6 +128,17 @@ export function installWindowDragHandler(options = {}) {
     startPointerScreenX = event.screenX
     startPointerScreenY = event.screenY
     movedDistance = 0
+
+    /**
+     * 拦住浏览器默认的「按住拖动 = 选中文本」。
+     *
+     * 拖动窗口时鼠标会一路扫过内容区，浏览器一旦开始选文本，编辑器和浏览器为了让
+     * 选区露出来就会自己滚动容器 —— 表现就是「拖一下窗口，显示区莫名其妙滚了一点」。
+     * 同时给根元素打标记，拖动期间关掉文本选择与滚动锚定（scroll anchoring）：
+     * 后者会在布局有细微变化时偷偷改 scrollTop，正是位置「自己往上/往下走一点」的另一半原因。
+     */
+    event.preventDefault()
+    document.documentElement.dataset.windowDragging = '1'
 
     // 通知主进程「开始拖动」：它会记下鼠标相对窗口的偏移 + 尺寸快照。
     // 之后每帧由主进程自己读鼠标位置，渲染层不再传任何坐标。

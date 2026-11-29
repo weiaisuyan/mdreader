@@ -9,6 +9,11 @@
   --wj-scrollbar-thumb-bg: #0000004d;
   --wj-scrollbar-thumb-bg-hover: #00000059;
   --wj-scrollbar-thumb-bg-active: #00000061;
+  // 滚动条命中区宽度也提到根作用域：深色主题在 obsidianite-shell.scss 里还有一条
+  // 全局 ::-webkit-scrollbar 规则，那边必须引用同一个变量。以前那边写死 10px，
+  // 而且滑块用了 `background` 简写把 background-clip 重置成 border-box，
+  // 结果细条被撑成 10px 实心条（比设计值粗一倍多），这就是「滚动条太宽」的来源。
+  --wj-scrollbar-hit-size: 10px;
 }
 
 :where(
@@ -18,11 +23,11 @@
   .cm-editor .cm-scroller *,
   .cm-tooltip-autocomplete > ul
 ) {
-  // 命中区比视觉宽度大：视觉细条保持 4px（idle）/ 6px（hover、active）不变，
-  // 但整条滚动条的点击宽度从 8px 提到 10px，贴着侧栏分隔线也更容易抓中。
-  --wj-scrollbar-hit-size: 10px;
-  --wj-scrollbar-thumb-border-idle: 3px;
-  --wj-scrollbar-thumb-border-active: 2px;
+  // 命中区比视觉宽度大：点击宽度保持 10px，贴着侧栏分隔线也容易抓中。
+  // 视觉细条 = 命中区 − 2×border：idle 10−7=3px，hover/active 10−5=5px。
+  // 原来 idle 是 4px（border 3px）、hover 6px，2026-11-29 按用户反馈「太宽」收窄。
+  --wj-scrollbar-thumb-border-idle: 3.5px;
+  --wj-scrollbar-thumb-border-active: 2.5px;
   --wj-scrollbar-thumb-radius: 999px;
 
   &::-webkit-scrollbar {
@@ -47,14 +52,10 @@
     background-clip: content-box;
   }
 
-  /* 仅在滚动条真实命中区交互时显示轨道并加粗视觉 */
-  &::-webkit-scrollbar:hover {
-    background-color: var(--wj-markdown-scroll-bg);
-  }
-
-  &::-webkit-scrollbar-track:hover {
-    background-color: var(--wj-markdown-scroll-bg);
-  }
+  // 悬停只让滑块（thumb）本身有反馈，不要给整条滚动条 / 轨道铺底色。
+  // 以前这两条会把 10px 命中区整条染成 --wj-markdown-scroll-bg，视觉上像
+  // 「滚动条容器也亮了」；2026-11-29 用户要求去掉，只保留滑块高亮。
+  // 下面 ::-webkit-scrollbar-thumb:hover 的加粗 + 变色就是唯一反馈。
 
   &::-webkit-scrollbar-thumb:hover {
     border: var(--wj-scrollbar-thumb-border-active) solid transparent;

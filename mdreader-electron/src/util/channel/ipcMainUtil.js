@@ -32,7 +32,74 @@ const ABSOLUTE_MIN_WINDOW_WIDTH = 420
 // 拖动窗口状态（按 windowId 存）：记录「鼠标相对窗口左上角的偏移」与「尺寸快照」。
 // 拖动全程由主进程用 screen.getCursorScreenPoint() 自己读鼠标，渲染层不传坐标 ——
 // 这样位移计算与 setBounds 处于同一坐标系，彻底消除 150% DPI 下的换算误差。
+/**
+ * `setBounds` 的 height 写入补偿。
+ *
+ * 这套窗口（`thickFrame: false` + 创建后手工补回 `WS_CAPTION`）在缩放不为 100% 时，
+ * `setBounds` 每写一次 `height = N`，系统实际给到 N+1（实测 150% DPI：写 1275 → 实际 1276）。
+ *
+ * 后果不只是「长 1px」：如果每帧都写同一个 N，窗口尺寸就永远在 N 与 N+1 之间来回，
+ * 每帧都触发一次 WM_SIZE 和整窗重绘 —— 用户看到的就是「拖动时显示区标题一闪一闪」、
+ * 「内容位置跟着跳」。写 N-1 才能让系统稳定停在 N，拖动全程尺寸一动不动。
+ *
+ * 100% 缩放下没有这个偏移，补偿取 0（多减 1px 反而会让窗口每次矮 1px）。
+ */
+let cachedHeightWriteBias = null
+
+function resolveHeightWriteBias() {
+  if (cachedHeightWriteBias !== null) {
+    return cachedHeightWriteBias
+  }
+  let bias = 0
+  try {
+    const scale = screen?.getPrimaryDisplay?.()?.scaleFactor ?? 1
+    bias = scale > 1 ? 1 : 0
+  } catch {
+    bias = 0
+  }
+  cachedHeightWriteBias = bias
+  return bias
+}
+
+/**
+ * 把「期望的窗口高度」换算成「应该写给 setBounds 的高度」。
+ *
+ * @param {number} height 期望高度（DIP）
+ * @returns {number} 实际写入值
+ */
+function toWritableHeight(height) {
+  return Math.round(height) - resolveHeightWriteBias()
+}
+
 const windowDragStateMap = new Map()
+
+/**
+ * 每个窗口「最近一次确认过的尺寸」（按 windowId 存）。
+ *
+ * 只给旧协议的绝对坐标移动用。原因：这套 thickFrame:false + titleBarStyle:'hidden'
+ * 的窗口在 150% DPI 下，`setBounds` 传 height=N 实际会得到 N+1 的外框高度，
+ * 所以「读实时 getBounds() 再写回」会变成每帧 +1 的单向累积
+ * （实测连续移动 26 次，物理高度 1912 → 1960）。
+ * 只要每帧喂同一个固定值就绝不会漂，因此这里缓存一份，由开始拖动 / 边缘缩放刷新。
+ */
+const windowContentSizeMap = new Map()
+
+/**
+ * 记住某个窗口的稳定尺寸。
+ *
+ * @param {object} windowContext 窗口上下文
+ * @param {{ width: number, height: number }} size 尺寸（DIP）
+ * @returns {void}
+ */
+function rememberWindowSize(windowContext, size) {
+  if (!Number.isFinite(size?.width) || !Number.isFinite(size?.height)) {
+    return
+  }
+  windowContentSizeMap.set(windowContext?.windowId ?? 'default', {
+    width: Math.round(size.width),
+    height: Math.round(size.height),
+  })
+}
 
 /**
  * 每个窗口的动态最小宽度（按 windowId 存）。
@@ -240,9 +307,22 @@ const handlerList = {
     if (!win || win.isDestroyed?.() || win.isMaximized?.() === true || win.isFullScreen?.() === true) {
       return
     }
-    // 绝对坐标：直接落位（旧协议，保留兼容）
+    // 绝对坐标：直接落位（旧协议，保留兼容）。
+    // 尺寸沿用当前值，且只用 setBounds —— setPosition 在这里同样会把窗口越挪越大
+    // （实测每调一次高度 +1 DIP，见下面 phase:'move' 段）。
     if (Number.isFinite(data?.x) && Number.isFinite(data?.y) && !Number.isFinite(data?.dx) && !Number.isFinite(data?.dy)) {
-      win.setPosition(Math.round(data.x), Math.round(data.y))
+      const keyForSize = windowContext?.windowId ?? 'default'
+      if (!windowContentSizeMap.has(keyForSize)) {
+        const current = win.getBounds()
+        rememberWindowSize(windowContext, current)
+      }
+      const cachedSize = windowContentSizeMap.get(keyForSize)
+      win.setBounds({
+        x: Math.round(data.x),
+        y: Math.round(data.y),
+        width: cachedSize.width,
+        height: toWritableHeight(cachedSize.height),
+      }, false)
       return
     }
 
@@ -257,8 +337,8 @@ const handlerList = {
     // 渲染层只发 `move-window-start` / `move-window` / `move-window-end` 三个信号，
     // **一个坐标都不传**。这样位移完全在同一坐标系里做差，不存在换算误差。
     //
-    // 尺寸锁死：每帧都用 setBounds 一次写全 x/y/width/height，
-    // 宽高取「按下那一刻」的快照，任何情况下都不变。
+    // 尺寸：按下那一刻取一次快照，全程**不参与任何每帧写入**（原因见下面 setPosition 段），
+    // 只在松手越界回弹时用到。
     const key = windowContext?.windowId ?? 'default'
     const dragState = windowDragStateMap.get(key)
 
@@ -273,11 +353,51 @@ const handlerList = {
         width: bounds.width,
         height: bounds.height,
       })
+      rememberWindowSize(windowContext, bounds)
       return
     }
 
     if (data?.phase === 'end') {
+      const finished = windowDragStateMap.get(key)
       windowDragStateMap.delete(key)
+      // 松手收尾要做两件事：越界回弹 + 尺寸归位。
+      //
+      // 尺寸为什么必须归位：这套窗口（thickFrame:false + 手工补回 WS_CAPTION）在
+      // 150% DPI 下，`setBounds` 传 height=N 会得到 N+1 的外框高度。拖动第一帧写快照
+      // 就会长高 1px，退出时 state 存的是变大后的值 —— 用户实测「重启后位置漂 8px」，
+      // 就是这么一次次攒出来的。
+      //
+      // 归位策略：按按下时的快照写回一次，再读回校验；仍差 1px 就做一次反向补偿。
+      // 最多两次，绝不进入「读→写→再读」的循环（那正是之前右边框一直弹的原因）。
+      if (win.isDestroyed?.() !== true) {
+        const bounds = win.getBounds()
+        const cursorAtRelease = screen.getCursorScreenPoint()
+        const releaseDisplay = screen.getDisplayNearestPoint(cursorAtRelease)
+        // 取 bounds 而不是 workArea：与原生一致，任务栏置顶时也允许窗口盖住它。
+        // 取「鼠标所在显示器」而不是「窗口所在显示器」：双屏上下排列时，按窗口自身
+        // 所在屏会把窗口永远钉死在下屏顶边，鼠标移到上屏也带不上去（死锁）。
+        const targetY = bounds.y < releaseDisplay.bounds.y ? releaseDisplay.bounds.y : bounds.y
+        const targetWidth = Number.isFinite(finished?.width) ? Math.round(finished.width) : bounds.width
+        const targetHeight = Number.isFinite(finished?.height) ? Math.round(finished.height) : bounds.height
+
+        if (bounds.y !== targetY || bounds.width !== targetWidth || bounds.height !== targetHeight) {
+          win.setBounds({
+            x: bounds.x,
+            y: targetY,
+            width: targetWidth,
+            height: toWritableHeight(targetHeight),
+          }, false)
+          const after = win.getBounds()
+          if (after.width !== targetWidth || after.height !== targetHeight) {
+            win.setBounds({
+              x: after.x,
+              y: after.y,
+              width: targetWidth,
+              height: toWritableHeight(targetHeight - (after.height - targetHeight)),
+            }, false)
+          }
+        }
+      }
       return
     }
 
@@ -286,12 +406,43 @@ const handlerList = {
     }
 
     const cursor = screen.getCursorScreenPoint()
-    win.setBounds({
-      x: Math.round(cursor.x - dragState.offsetX),
-      y: Math.round(cursor.y - dragState.offsetY),
-      width: dragState.width,
-      height: dragState.height,
-    }, false)
+    // 拖动期间：位置跟手，尺寸**只用按下那一刻的快照**，一个实时值都不读。
+    //
+    // 这一版是四轮实测换来的（2026-11-29，150% DPI，窗口 1590×1275）：
+    //
+    // 1) `win.setPosition(x, y)` —— 绝对不能用。实测连续调 30 次（坐标在同一位置附近
+    //    来回 1px），窗口 innerHeight 从 1307 一路涨到 1337，**每调一次固定 +1 DIP**，
+    //    外框高度同步从 1912 涨到 1960 物理像素。窗口边拖边变高，于是：
+    //    内容重排（用户看到的「显示区内容位置会移动」）、
+    //    右/下边框持续外扩（用户看到的「停住后边框一直弹」）、
+    //    整窗越来越重（用户看到的「拖起来很笨重」）。
+    //    根源是 thickFrame:false + titleBarStyle:'hidden' 这套窗口在 150% DPI 下
+    //    每次 SetWindowPos 都要重算 CAPTION 边框，产生单向正向累积。
+    //
+    // 2) 每帧 `getBounds()` 读实时尺寸再 setBounds 写回 —— 也会抖：读回值和写入值
+    //    在取整上差 1，形成「纠正→取整→再纠正」的每帧死循环。
+    //
+    // 3) `setBounds` + **按下时的固定快照尺寸** —— 实测连续 30 次写同一矩形，
+    //    innerHeight / screenY 恒定不变（1276 / 15），位置照常跟手，
+    //    且 setBounds 会正常通知渲染层（screenX 随 x 同步变化），内容不会滞后。
+    //
+    // 所以：位置每帧算新的，尺寸永远是 dragState 里那份快照。
+    const snapshotWidth = Math.round(dragState?.width)
+    const snapshotHeight = Math.round(dragState?.height)
+    const nextX = Math.round(cursor.x - dragState.offsetX)
+    const nextY = Math.round(cursor.y - dragState.offsetY)
+    if (Number.isFinite(snapshotWidth) && Number.isFinite(snapshotHeight)) {
+      win.setBounds({
+        x: nextX,
+        y: nextY,
+        width: snapshotWidth,
+        height: toWritableHeight(snapshotHeight),
+      }, false)
+    } else {
+      // 理论上走不到：start 一定写过快照。真缺快照时宁可不跟手，也不要用会撑大窗口的
+      // setPosition。
+      win.setBounds({ ...win.getBounds(), x: nextX, y: nextY }, false)
+    }
   },
   /**
    * 边缘缩放。
@@ -349,7 +500,10 @@ const handlerList = {
     )
     next.width = Math.max(next.width, effectiveMinWidth)
     next.height = Math.max(next.height, MIN_WINDOW_HEIGHT)
-    win.setBounds(next)
+    // 高度同样要按写入偏差补偿：否则每次边缘缩放，系统认的高度都比目标多 1px，
+    // 下一次 pointermove 又从渲染层算出一个新的目标，来回会抖一下。
+    win.setBounds({ ...next, height: toWritableHeight(next.height) })
+    rememberWindowSize(windowContext, next)
   },
   'restore': (windowContext) => {
     if (windowContext.win.isMinimized?.() === true) {

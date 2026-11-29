@@ -423,7 +423,7 @@ describe('layoutTop full screen control', () => {
     expect(hiddenSurface.classes()).toContain('h-7')
     expect(hiddenSurface.classes()).toContain('w-7')
     expect(hiddenSurface.classes()).toContain('rounded-1')
-    expect(hiddenSurface.classes()).toContain('group-hover:bg-[var(--wj-markdown-bg-secondary)]')
+    expect(hiddenSurface.classes()).toContain('group-hover:bg-bg-hover')
     expect(hiddenSurface.classes()).not.toContain('bg-bg-hover')
 
     store.sidebarVisible = true
@@ -441,7 +441,7 @@ describe('layoutTop full screen control', () => {
     expect(visibleSurface.classes()).toContain('h-7')
     expect(visibleSurface.classes()).toContain('w-7')
     expect(visibleSurface.classes()).toContain('rounded-1')
-    expect(visibleSurface.classes()).toContain('group-hover:bg-[var(--wj-markdown-bg-secondary)]')
+    expect(visibleSurface.classes()).toContain('group-hover:bg-bg-hover')
     expect(visibleSurface.classes()).not.toContain('bg-bg-hover')
   })
 

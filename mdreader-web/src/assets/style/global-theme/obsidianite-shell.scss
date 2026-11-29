@@ -45,23 +45,35 @@
   color: #0fb6d6;
 }
 
-/* 外壳里的滚动条 */
+/* 外壳里的滚动条
+ *
+ * 这里只负责颜色和命中区宽度；「细条」的裁剪交给各容器自己的局部规则
+ * （scroll.scss 的 :where(...) 与 code-block-base.scss 的 pre/hljs）。
+ *
+ * 两个坑都踩过，别再犯：
+ * 1) 以前滑块写 `background: rgba(...)` 简写 —— 简写会把局部规则里的
+ *    `background-clip: content-box` 一并重置成 border-box，「透明边框 + content-box」
+ *    做出来的 3~4px 细条立刻被撑满命中区，全局变成 10px 实心粗条。
+ *    必须用 `background-color` 长写。
+ * 2) 以前 width 写死 10px，特异性 0,1,1 压过 :where(...) 的 0,0,1，
+ *    代码块那套 8px 局部规则从来没生效过。宽度统一走变量。
+ */
 :root[theme='dark'] ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: var(--wj-scrollbar-hit-size, 10px);
+  height: var(--wj-scrollbar-hit-size, 10px);
 }
 
 :root[theme='dark'] ::-webkit-scrollbar-track {
-  background: transparent;
+  background-color: transparent;
 }
 
 :root[theme='dark'] ::-webkit-scrollbar-thumb {
-  background: rgba(14, 210, 247, 0.16);
-  border-radius: 5px;
+  background-color: rgba(14, 210, 247, 0.16);
+  border-radius: 999px;
 }
 
 :root[theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(14, 210, 247, 0.32);
+  background-color: rgba(14, 210, 247, 0.32);
 }
 
 /* 分栏拖拽条 */

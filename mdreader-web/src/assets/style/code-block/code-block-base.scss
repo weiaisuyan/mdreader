@@ -113,19 +113,19 @@
     }
 
     &::-webkit-scrollbar-thumb {
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       border-radius: 999px;
       background-color: var(--wj-code-block-scrollbar-thumb-bg);
       background-clip: content-box;
     }
 
     &::-webkit-scrollbar-thumb:hover {
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-hover);
     }
 
     &::-webkit-scrollbar-thumb:active {
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-active);
     }
   }
@@ -154,19 +154,19 @@
     }
 
     &::-webkit-scrollbar-thumb {
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       border-radius: 999px;
       background-color: var(--wj-code-block-scrollbar-thumb-bg);
       background-clip: content-box;
     }
 
     &::-webkit-scrollbar-thumb:hover {
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-hover);
     }
 
     &::-webkit-scrollbar-thumb:active {
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-active);
     }
   }

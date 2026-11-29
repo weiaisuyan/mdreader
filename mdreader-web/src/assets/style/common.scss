@@ -17,6 +17,19 @@
   -webkit-app-region: no-drag;
 }
 
+// 拖动窗口期间：全局禁止选中文本，并关掉滚动锚定（scroll anchoring）。
+//
+// 两个都会让「拖窗口」变成「显示区自己滚动」：
+// · 允许选中时，鼠标扫过内容区会起选区，编辑器/浏览器为了露出选区会滚动容器；
+// · 滚动锚定会在布局出现细微变化时自动改 scrollTop 来维持锚点，看起来就是内容自己走位。
+// 标记由 `util/windowDragUtil.js` 在 pointerdown 时打上、pointerup/失焦时摘掉。
+html[data-window-dragging],
+html[data-window-dragging] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  overflow-anchor: none !important;
+}
+
 .mermaid-cache,
 .mermaid {
   display: flex;

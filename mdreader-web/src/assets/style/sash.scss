@@ -27,17 +27,28 @@ $sash-hit-zone-left: 2px;
   }
 
   // Hover highlight overlay — covers the full hit-zone
+  //
+  // 高亮条要比可见线略宽才抓得住眼，但 3px 不透明青（#0fb6d6）在深色底上太刺眼，
+  // 2026-11-29 用户反馈「触发时太亮、也太宽」：宽度收到 2px，并整体降为半透明。
+  // 注意 opacity 只影响这一层 overlay，不影响 ::before 的 1px 分界线。
+  //
+  // 触发时机：原来 hover 延迟 300ms + 0s 瞬变，鼠标已经停在分割线上高亮还没出来，
+  // 2026-11-29 用户反馈「太慢」。改成 80ms 延迟 + 60ms 渐变（总感知约 140ms）：
+  // 参考值——VS Code 的 monaco-sash 是 `opacity 0.1s linear`（100ms 无延迟），
+  // Material Design 的 hover 态是 150ms，Windows 原生边框缩放是 0ms 瞬时。
+  // 保留这点延迟是为了防「鼠标划过时高亮闪一下」，80ms 已低于人的等待阈值。
   &::after {
     content: '';
     position: absolute;
     background-color: transparent;
     pointer-events: none;
-    transition: background-color 0s linear 0.3s;
+    opacity: 0.5;
+    transition: background-color 60ms linear 80ms;
   }
 
   &:hover::after {
     background-color: var(--wj-markdown-sash-hover);
-    transition-delay: 0.3s;
+    transition-delay: 80ms;
   }
 
   &:active::after,
@@ -72,7 +83,7 @@ $sash-hit-zone-left: 2px;
     top: 0;
     bottom: 0;
     left: $sash-hit-zone-left - 1;
-    width: $sash-size + 2;
+    width: $sash-size + 1;
     border-radius: 1px;
   }
 }
@@ -98,7 +109,7 @@ $sash-hit-zone-left: 2px;
     left: 0;
     right: 0;
     top: $sash-hit-zone - 1;
-    height: $sash-size + 2;
+    height: $sash-size + 1;
     border-radius: 1px;
   }
 }

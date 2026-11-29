@@ -440,19 +440,25 @@
   font-size: 0.82em;
 }
 
-/* ---------- 11. 滚动条 ---------- */
+/* ---------- 11. 滚动条 ----------
+ *
+ * 只给颜色。命中区宽度走变量，细条裁剪留给 scroll.scss 的 :where(.wj-scrollbar)。
+ * 这里以前写了 width:10px 并用 `background` 简写，结果是：宽度压过局部规则、
+ * 简写又把 background-clip 重置成 border-box，预览区滚动条永远是 10px 实心粗条。
+ * 2026-11-29 用户反馈「内容区滚动条太宽」，改这里和 obsidianite-shell.scss 两处即可。
+ */
 .wj-preview-theme.preview-theme-obsidianite ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: var(--wj-scrollbar-hit-size, 10px);
+  height: var(--wj-scrollbar-hit-size, 10px);
 }
 
 .wj-preview-theme.preview-theme-obsidianite ::-webkit-scrollbar-thumb {
-  background: rgba(14, 210, 247, 0.22);
-  border-radius: 5px;
+  background-color: rgba(14, 210, 247, 0.22);
+  border-radius: 999px;
 }
 
 .wj-preview-theme.preview-theme-obsidianite ::-webkit-scrollbar-thumb:hover {
-  background: rgba(14, 210, 247, 0.4);
+  background-color: rgba(14, 210, 247, 0.4);
 }
 
 .wj-preview-theme.preview-theme-obsidianite ::selection {

@@ -32,7 +32,10 @@ const surfaceClass = computed(() => {
   if (props.active) {
     return 'bg-bg-hover'
   }
-  return 'group-hover:bg-[var(--wj-markdown-bg-secondary)]'
+  // 非选中态悬停用 --wj-markdown-bg-hover（中性灰紫，13% 透明）。
+  // 以前这里用的是 bg-secondary（深色主题 #191621），与顶栏底色 #100e17
+  // 只差 9/8/10 个色阶（约 0.5% 亮度），最小化 / 最大化按钮看起来「完全没反应」。
+  return 'group-hover:bg-bg-hover'
 })
 </script>
 

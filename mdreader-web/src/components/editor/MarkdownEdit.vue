@@ -805,6 +805,16 @@ function bindPreviewResizeObserver(element) {
       return
     }
 
+    // 拖动窗口期间不要恢复锚点。
+    //
+    // 窗口被拖动时，这套自绘窗口的客户区尺寸会有一两个亚像素的抖动，ResizeObserver
+    // 因此会报「宽度变了」，进而触发一次锚点恢复 —— 恢复过程要写 scrollTop，
+    // 用户看到的就是「拖一下窗口，显示区自己往上/往下滚了一点」。
+    // 拖动中直接跳过（宽度已经记进 lastObservedPreviewWidth，不会在拖动结束时补触发）。
+    if (document.documentElement.dataset.windowDragging === '1') {
+      return
+    }
+
     restorePreviewResizeAnchor()
   })
   previewResizeObserver.observe(element)

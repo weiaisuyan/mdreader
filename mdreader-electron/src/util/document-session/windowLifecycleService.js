@@ -3995,6 +3995,21 @@ async function createNew(filePath, isRecent = false, options = {}) {
    */
   applyNativeFrameAppearance(win)
 
+  /**
+   * 把恢复目标挂到窗口上，交给 main.js 在 `show()` 之后精确落位。
+   *
+   * 为什么不在创建时直接 setBounds：窗口显示之前，坐标语义会被「创建后补回的
+   * WS_CAPTION」再吃掉一次（实测 state 写 1590×1275 @ 380,15，起出来是
+   * 1590×1275 @ 372,7，位置和尺寸都差一截），怎么换算都对不上；只有窗口真正
+   * show 之后，setBounds 的 x / y 才写多少得多少。
+   *
+   * 注意：height 在那之后仍有「写 N 得 N+1」的偏移，调用方要自己减 1。
+   */
+  if (restoredWindowBounds) {
+    win.__restoredWindowBounds = restoredWindowBounds
+  }
+
+
   // 窗口被拖动/缩放/最大化/切焦点后，重新应用一次外框属性，防止状态切换把观感弄丢。
   attachNativeFrameRefresh(win)
 
@@ -4047,6 +4062,36 @@ async function createNew(filePath, isRecent = false, options = {}) {
         win.maximize()
       }
       win.show()
+      /**
+       * 显示之后再按保存的目标矩形精确落位一次。
+       *
+       * 必须晚于「窗口真正显示」：创建时给的位置会被创建后补回的 WS_CAPTION 再吃掉一截
+       * （实测 state 写 1590×1275 @ 380,15，起出来是 1590×1275 @ 380,11），而且
+       * 在 ready-to-show 里紧接着 show() 调用 setBounds 也一样会被吃掉 ——
+       * show() 只是发出请求，此刻窗口还没上屏。等 show 事件到了再写，坐标才准。
+       *
+       * 另外这套窗口 `setBounds` 的 height 写 N 会得 N+1（非 100% 缩放时），
+       * 所以要写 N-1，否则每启动一次就长高 1px。
+       * 退出时存的是落位后的真实值，所以这条闭环不会累积。
+       */
+      const restoredTarget = win.__restoredWindowBounds
+      if (restoredTarget && restoredTarget.isMaximized !== true) {
+        // 用 ready-to-show 里的定时器而不是 `once('show')` 事件：这个窗口是
+        // `show: false` + 之后主动 show()，实测 show 事件不可靠（回调根本没跑，
+        // 位置就一直停在创建时被吃掉的 380,11）。
+        setTimeout(() => {
+          if (win.isDestroyed?.() === true) {
+            return
+          }
+          const scale = screen.getPrimaryDisplay?.()?.scaleFactor ?? 1
+          win.setBounds({
+            x: Math.round(restoredTarget.x),
+            y: Math.round(restoredTarget.y),
+            width: Math.round(restoredTarget.width),
+            height: Math.round(restoredTarget.height) - (scale > 1 ? 1 : 0),
+          }, false)
+        }, 400)
+      }
     })
     win.on('unmaximize', () => {
       publishWindowSizeChanged(win, false)
