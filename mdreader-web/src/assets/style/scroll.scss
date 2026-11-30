@@ -6,14 +6,29 @@
  * 拿不到作用域内的变量。提到根作用域后，任何元素都能直接引用同一套颜色。
  */
 :root {
-  --wj-scrollbar-thumb-bg: #0000004d;
-  --wj-scrollbar-thumb-bg-hover: #00000059;
-  --wj-scrollbar-thumb-bg-active: #00000061;
+  // 浅色主题：深色滑块。
+  // hover / active 明显加深，拖动时一眼能确认自己抓到了滑块。
+  --wj-scrollbar-thumb-bg: #00000059;
+  --wj-scrollbar-thumb-bg-hover: #0000008c;
+  --wj-scrollbar-thumb-bg-active: #000000b3;
   // 滚动条命中区宽度也提到根作用域：深色主题在 obsidianite-shell.scss 里还有一条
   // 全局 ::-webkit-scrollbar 规则，那边必须引用同一个变量。以前那边写死 10px，
   // 而且滑块用了 `background` 简写把 background-clip 重置成 border-box，
   // 结果细条被撑成 10px 实心条（比设计值粗一倍多），这就是「滚动条太宽」的来源。
   --wj-scrollbar-hit-size: 10px;
+}
+
+/**
+ * 深色主题必须换成浅色滑块。
+ *
+ * 原来三个状态统一用 30%~38% 黑：在 #100e17 这类深底上对比度接近零，
+ * 用户拖动滚动条时「都看不见滚动条」（2026-11-30 反馈）。
+ * 改成半透明白，并按 idle / hover / active 逐级提亮。
+ */
+:root[theme='dark'] {
+  --wj-scrollbar-thumb-bg: #ffffff3d;
+  --wj-scrollbar-thumb-bg-hover: #ffffff80;
+  --wj-scrollbar-thumb-bg-active: #ffffffa6;
 }
 
 :where(
@@ -23,11 +38,12 @@
   .cm-editor .cm-scroller *,
   .cm-tooltip-autocomplete > ul
 ) {
-  // 命中区比视觉宽度大：点击宽度保持 10px，贴着侧栏分隔线也容易抓中。
-  // 视觉细条 = 命中区 − 2×border：idle 10−7=3px，hover/active 10−5=5px。
-  // 原来 idle 是 4px（border 3px）、hover 6px，2026-11-29 按用户反馈「太宽」收窄。
-  --wj-scrollbar-thumb-border-idle: 3.5px;
-  --wj-scrollbar-thumb-border-active: 2.5px;
+  // 命中区固定 10px，视觉细条 = 命中区 − 2×border：
+  //   idle        10−6=4px
+  //   hover/按住  10−2=8px（边框收到 1px，明显变粗）
+  // idle 保持细，避免平时占视野；一旦指针落上去或按住拖，立刻变粗变亮。
+  --wj-scrollbar-thumb-border-idle: 3px;
+  --wj-scrollbar-thumb-border-active: 1px;
   --wj-scrollbar-thumb-radius: 999px;
 
   &::-webkit-scrollbar {

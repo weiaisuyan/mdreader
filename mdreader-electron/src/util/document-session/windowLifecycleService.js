@@ -4083,12 +4083,20 @@ async function createNew(filePath, isRecent = false, options = {}) {
           if (win.isDestroyed?.() === true) {
             return
           }
-          const scale = screen.getPrimaryDisplay?.()?.scaleFactor ?? 1
+          // 只钉位置，尺寸沿用「创建 + show」这一轮已经生效的值。
+          //
+          // 1.0.7 曾在这里把 width / height 也一并重写：实测在 150% 缩放环境下，
+          // 客户区宽度会被从 854 拉到 950 —— 而此时页面早已渲染完成，渲染层的
+          // 布局基准（HomeView 的 hostContainerWidth）还停在旧宽度，整排权重
+          // 随之偏大 11%（配置 186 的文件栏渲染成 207），窗口越宽偏差越明显。
+          // 尺寸本来就是创建时按同一份 restoredTarget 设好的，这里再写一遍只会
+          // 制造「渲染完成后又变一次尺寸」的第二次变化。
+          const liveBounds = win.getBounds()
           win.setBounds({
             x: Math.round(restoredTarget.x),
             y: Math.round(restoredTarget.y),
-            width: Math.round(restoredTarget.width),
-            height: Math.round(restoredTarget.height) - (scale > 1 ? 1 : 0),
+            width: liveBounds.width,
+            height: liveBounds.height,
           }, false)
         }, 400)
       }

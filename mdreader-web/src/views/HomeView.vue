@@ -266,6 +266,21 @@ function syncMinContentWidth() {
   channelUtil.send({ event: 'set-min-content-width', data: width }).catch(() => {})
 }
 
+/**
+ * 首屏补校准的延迟（ms）。
+ *
+ * 首个窗口在 `show` 之后 400ms 还会被精确落位一次（见 windowLifecycleService 的
+ * `__restoredWindowBounds`），那次落位会把客户区宽度再改一次。onMounted 里同步
+ * 量到的是「落位前」的宽度，权重会整排偏大 —— 台式机实测：配置 186 的文件栏
+ * 渲染成 207（偏 11%），窗口越宽偏差越明显。
+ *
+ * 取 800ms = 落位的 400ms + 一帧渲染余量，只补校准这一次；之后窗口缩放仍按
+ * 既有权重同比例缩，不改变「三栏等比缩放」的手感。
+ */
+const HOST_WIDTH_RESYNC_DELAY_MS = 800
+
+let hostWidthResyncTimer = null
+
 watch(
   [() => store.sidebarVisible, () => store.outlineVisible, () => (store.paneGroupList?.length || 1)],
   () => { syncMinContentWidth() },
@@ -280,12 +295,22 @@ onMounted(() => {
   // 三栏比例失真（实测侧栏配置 280 却渲染成 443，超过上限后直接拖不动）。
   syncEditorLayoutWeight()
   syncMinContentWidth()
+  // 窗口落位（show 后 400ms）会再改一次客户区宽度，落位完成后再补校准一次，
+  // 把权重基准换成最终宽度；见 HOST_WIDTH_RESYNC_DELAY_MS 的说明。
+  hostWidthResyncTimer = setTimeout(() => {
+    hostWidthResyncTimer = null
+    syncEditorLayoutWeight()
+  }, HOST_WIDTH_RESYNC_DELAY_MS)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('dragover', onWindowDragOver)
   window.removeEventListener('drop', onWindowDrop)
+  if (hostWidthResyncTimer) {
+    clearTimeout(hostWidthResyncTimer)
+    hostWidthResyncTimer = null
+  }
   unregisterCurrentWindowOpenPreparation()
   unregisterDocumentOpenInteractionService()
   unregisterDocumentOpenHandler()

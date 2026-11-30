@@ -68,12 +68,19 @@
 }
 
 :root[theme='dark'] ::-webkit-scrollbar-thumb {
-  background-color: rgba(14, 210, 247, 0.16);
+  // 16% 青在 #100e17 底上几乎不可见（2026-11-30 用户反馈「拖动时看不见滚动条」）。
+  // 常态提到 0.32，hover / 按住再逐级亮到 0.62 / 0.85；粗细由
+  // scroll.scss 的 border 变量统一控制，这里只负责颜色。
+  background-color: rgba(14, 210, 247, 0.32);
   border-radius: 999px;
 }
 
 :root[theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(14, 210, 247, 0.32);
+  background-color: rgba(14, 210, 247, 0.62);
+}
+
+:root[theme='dark'] ::-webkit-scrollbar-thumb:active {
+  background-color: rgba(14, 210, 247, 0.85);
 }
 
 /* 分栏拖拽条 */

@@ -112,6 +112,8 @@
       background-color: transparent;
     }
 
+    // 8px 命中区：idle 视觉 2px（3px border），hover / 按住视觉 6px（1px border），
+    // 拖动时明显变粗变亮（2026-11-30 用户反馈「看不见滚动条」）。
     &::-webkit-scrollbar-thumb {
       border: 3px solid transparent;
       border-radius: 999px;
@@ -120,12 +122,12 @@
     }
 
     &::-webkit-scrollbar-thumb:hover {
-      border: 3px solid transparent;
+      border: 1px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-hover);
     }
 
     &::-webkit-scrollbar-thumb:active {
-      border: 3px solid transparent;
+      border: 1px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-active);
     }
   }
@@ -153,6 +155,8 @@
       background-color: transparent;
     }
 
+    // 8px 命中区：idle 视觉 2px（3px border），hover / 按住视觉 6px（1px border），
+    // 拖动时明显变粗变亮（2026-11-30 用户反馈「看不见滚动条」）。
     &::-webkit-scrollbar-thumb {
       border: 3px solid transparent;
       border-radius: 999px;
@@ -161,12 +165,12 @@
     }
 
     &::-webkit-scrollbar-thumb:hover {
-      border: 3px solid transparent;
+      border: 1px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-hover);
     }
 
     &::-webkit-scrollbar-thumb:active {
-      border: 3px solid transparent;
+      border: 1px solid transparent;
       background-color: var(--wj-code-block-scrollbar-thumb-bg-active);
     }
   }

@@ -28,8 +28,8 @@ $sash-hit-zone-left: 2px;
 
   // Hover highlight overlay — covers the full hit-zone
   //
-  // 高亮条要比可见线略宽才抓得住眼，但 3px 不透明青（#0fb6d6）在深色底上太刺眼，
-  // 2026-11-29 用户反馈「触发时太亮、也太宽」：宽度收到 2px，并整体降为半透明。
+  // 2026-11-30 用户反馈「分割线细一点」：高亮条从 2px 收到 1px，与 1px 分界线同宽，
+  // 触发时只提亮、不加宽 —— 视觉上就是「一条线变色」，不再出现一条更宽的亮带。
   // 注意 opacity 只影响这一层 overlay，不影响 ::before 的 1px 分界线。
   //
   // 触发时机：原来 hover 延迟 300ms + 0s 瞬变，鼠标已经停在分割线上高亮还没出来，
@@ -82,8 +82,8 @@ $sash-hit-zone-left: 2px;
   &::after {
     top: 0;
     bottom: 0;
-    left: $sash-hit-zone-left - 1;
-    width: $sash-size + 1;
+    left: $sash-hit-zone-left;
+    width: $sash-size;
     border-radius: 1px;
   }
 }
@@ -108,8 +108,8 @@ $sash-hit-zone-left: 2px;
   &::after {
     left: 0;
     right: 0;
-    top: $sash-hit-zone - 1;
-    height: $sash-size + 1;
+    top: $sash-hit-zone;
+    height: $sash-size;
     border-radius: 1px;
   }
 }
