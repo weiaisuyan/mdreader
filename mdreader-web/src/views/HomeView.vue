@@ -281,6 +281,34 @@ const HOST_WIDTH_RESYNC_DELAY_MS = 800
 
 let hostWidthResyncTimer = null
 
+/**
+ * 窗口尺寸变化时刷新宿主宽度。
+ *
+ * 三栏 fr 权重是按「容器宽 − 两侧栏」反算的（见 resolveHomeViewGridTemplateColumns）：
+ * 容器宽一旦陈旧，侧栏就会被按旧比例放大 —— 用户拉宽窗口时「只有右边变宽、左边跟着长」
+ * 就是这条链路。这里只更新 hostContainerWidth，不动 editorLayoutWeight。
+ */
+const HOST_WIDTH_RESIZE_DEBOUNCE_MS = 120
+
+let hostWidthResizeTimer = null
+
+function onWindowResizeSyncHostWidth() {
+  if (hostWidthResizeTimer) {
+    clearTimeout(hostWidthResizeTimer)
+  }
+  hostWidthResizeTimer = setTimeout(() => {
+    hostWidthResizeTimer = null
+    const element = fileManagerHostRef.value
+    if (!element) {
+      return
+    }
+    const hostWidth = Math.round(element.getBoundingClientRect().width ?? 0)
+    if (hostWidth > 0) {
+      hostContainerWidth.value = hostWidth
+    }
+  }, HOST_WIDTH_RESIZE_DEBOUNCE_MS)
+}
+
 watch(
   [() => store.sidebarVisible, () => store.outlineVisible, () => (store.paneGroupList?.length || 1)],
   () => { syncMinContentWidth() },
@@ -291,6 +319,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('dragover', onWindowDragOver)
   window.addEventListener('drop', onWindowDrop)
+  window.addEventListener('resize', onWindowResizeSyncHostWidth)
   // 首屏必须同步一次：编辑区权重为 0 时会退回固定参考值 1400，
   // 三栏比例失真（实测侧栏配置 280 却渲染成 443，超过上限后直接拖不动）。
   syncEditorLayoutWeight()
@@ -307,6 +336,11 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('dragover', onWindowDragOver)
   window.removeEventListener('drop', onWindowDrop)
+  window.removeEventListener('resize', onWindowResizeSyncHostWidth)
+  if (hostWidthResizeTimer) {
+    clearTimeout(hostWidthResizeTimer)
+    hostWidthResizeTimer = null
+  }
   if (hostWidthResyncTimer) {
     clearTimeout(hostWidthResyncTimer)
     hostWidthResyncTimer = null

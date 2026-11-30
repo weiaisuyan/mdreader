@@ -60,3 +60,5 @@ mdreader-electron/launch.log
 # 旧目录名（改名前的路径），防止历史残留被重新加入
 wj-markdown-editor-electron/data/
 wj-markdown-editor-electron/tab-group.json
+
+debug.log
