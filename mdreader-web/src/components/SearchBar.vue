@@ -167,7 +167,9 @@ async function rebuildSearchIndex() {
             preserveCurrent: false,
           })
           if (result.value.current > 0) {
-            applyCurrentHighlight({ scrollIntoView: false })
+            // 与浏览器查找条一致：输入后立即把第一个匹配滚进视野，
+            // 否则只显示「1/N」而画面不动，看起来像搜索没生效。
+            applyCurrentHighlight({ scrollIntoView: true })
           }
           resolve(result.value)
         })
@@ -234,6 +236,15 @@ function handleSearchBarDown() {
   }
 }
 
+// 与常见查找条一致：回车下一个，Shift+回车上一个。
+function onSearchEnter(event) {
+  if (event.shiftKey) {
+    handleSearchBarUp()
+  } else {
+    handleSearchBarDown()
+  }
+}
+
 watch(() => searchOption.value, async () => {
   await rebuildSearchIndex()
 }, { deep: true })
@@ -273,6 +284,7 @@ function onCloseSearchBar() {
       ref="inputRef"
       v-model="searchOption.content"
       class="h-full w-30 b-b-1 b-b-border-primary b-none b-b-solid bg-bg-primary outline-none"
+      @keydown.enter.prevent="onSearchEnter"
     >
     <div class="h-full flex items-center font-size-4.5 color-gray-500">
       <div class="cursor-pointer rounded-1 p-1 hover:bg-[var(--wj-markdown-bg-secondary)]" :class="searchOption.caseSensitive ? 'bg-bg-hover' : ''" @click="searchOption.caseSensitive = !searchOption.caseSensitive">
