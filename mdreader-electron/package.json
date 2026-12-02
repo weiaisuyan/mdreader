@@ -1,7 +1,7 @@
 {
   "name": "mdreader",
   "type": "module",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "markdown编辑器",
   "author": {
     "name": "魏杰",

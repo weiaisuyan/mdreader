@@ -4009,7 +4009,6 @@ async function createNew(filePath, isRecent = false, options = {}) {
     win.__restoredWindowBounds = restoredWindowBounds
   }
 
-
   // 窗口被拖动/缩放/最大化/切焦点后，重新应用一次外框属性，防止状态切换把观感弄丢。
   attachNativeFrameRefresh(win)
 
@@ -4232,6 +4231,14 @@ async function createNew(filePath, isRecent = false, options = {}) {
     }
 
     try {
+      // 上次关窗时是最大化，必须在页面加载前就最大化。
+      //
+      // 否则启动遮罩会按「还原尺寸」排版（例如 1160px），页面加载完才
+      // 在 ready-to-show 里放大到全屏；首帧就会出现「遮罩只占左边、
+      // 右边是空底色」的裂屏，logo 也停在旧宽度的中心，而不是屏幕中心。
+      if (restoredWindowBounds?.isMaximized === true) {
+        win.maximize()
+      }
       await loadWindowShellContent(win)
     } catch {
       const shouldNotifyUser = isWindowAlive(win)
